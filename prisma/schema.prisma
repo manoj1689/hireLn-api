@@ -40,6 +40,8 @@ model User {
   updatedAt           DateTime   @updatedAt
 
   // Relations
+  // Add this relation to candidates
+  candidates          Candidate[] 
   jobs                Job[]
   applications        Application[]
   interviews          Interview[]
@@ -404,9 +406,6 @@ model Candidate {
 
   salaryExpectation Int?
   department        String?
-  
-  // Optional metadata
-
 
   // Application tracking
   applicationStatus String?     // e.g., "APPLIED", "REJECTED"
@@ -417,6 +416,10 @@ model Candidate {
   portfolio         String?
   linkedin          String?
   github            String?
+
+  // User relation
+  userId            String
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // Timestamps
   createdAt         DateTime    @default(now())

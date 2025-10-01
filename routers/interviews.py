@@ -142,7 +142,8 @@ async def schedule_interview(
                 interviewers=interviewers_str_list,
                 interview_id=interview.id,
                 join_token=join_token,
-                frontend_url="http://localhost:3000"
+                frontend_url= "https://hireln.com"
+                # frontend_url= "http://localhost:3000"
             )
 
             if email_sent:
@@ -150,6 +151,7 @@ async def schedule_interview(
                     where={"id": interview.id},
                     data={"invitationSent": True}
                 )
+                print("interview inivtation sent")
         except Exception as e:
             logger.error(f"Error sending interview invitation: {str(e)}")
 
@@ -209,18 +211,19 @@ async def get_interviews(
     limit: int = Query(10, ge=1, le=100),
     current_user: UserResponse = Depends(get_current_user)
 ):
-    """Get interviews with optional filtering"""
+    """Get interviews created by the current user with optional filtering"""
     db = get_db()
     
-    where_clause = {}
-    
+    # ✅ restrict to current user's interviews
+    where_clause = {"userId": current_user.id}
+
     if candidate_id:
         where_clause["candidateId"] = candidate_id
     
     if application_id:
         where_clause["applicationId"] = application_id
     
-    if job_id:  # ✅ Added job_id filtering
+    if job_id:
         where_clause["jobId"] = job_id
     
     if status:
@@ -242,8 +245,7 @@ async def get_interviews(
     
     if to_date:
         try:
-            to_datetime = datetime.strptime(to_date, "%Y-%m-%d")
-            to_datetime = to_datetime + timedelta(days=1)  # Include the entire day
+            to_datetime = datetime.strptime(to_date, "%Y-%m-%d") + timedelta(days=1)
             
             if "scheduledAt" in where_clause:
                 where_clause["scheduledAt"]["lte"] = to_datetime
@@ -262,12 +264,11 @@ async def get_interviews(
         include={
             "candidate": True,
             "application": {
-                "include": {
-                    "job": True
-                }
+                "include": {"job": True}
             },
-            "job": True  # ✅ Added direct job include
-        }
+            "job": True
+        },
+        
     )
     
     results = []
@@ -277,7 +278,6 @@ async def get_interviews(
         job = interview.job or (application.job if application else None)
         job_title = job.title if job else "Unknown Position"
         
-        # Parse interviewers JSON if it exists
         interviewers = []
         if interview.interviewers:
             try:
@@ -289,61 +289,78 @@ async def get_interviews(
                 interviewers = []
         
         results.append({
-             "id": interview.id,
-        "candidateId": candidate.id,
-        "candidateName": candidate.name,
-        "candidateEmail": candidate.email,
-        "candidateEducation":candidate.education, 
-        "candidateExperience":candidate.experience,
-        "candidateSkills":candidate.technicalSkills,
-        "candidateResume":candidate.resume,
-        "candidatePortfolio":candidate.portfolio,
-        "candidateLinkedIn":candidate.linkedin,
-        "candidateGitHub":candidate.github,
-        "candidateLocation":candidate.location,
+            "id": interview.id,
+            "candidateId": candidate.id,
+            "candidateName": candidate.name,
+            "candidateEmail": candidate.email,
+            "candidateEducation": candidate.education,
+            "candidateExperience": candidate.experience,
+            "candidateSkills": candidate.technicalSkills,
+            "candidateResume": candidate.resume,
+            "candidatePortfolio": candidate.portfolio,
+            "candidateLinkedIn": candidate.linkedin,
+            "candidateGitHub": candidate.github,
+            "candidateLocation": candidate.location,
 
-        "applicationId": application.id if application else None,
-        "coverLetter":application.coverLetter,
+            "applicationId": application.id if application else None,
+            "coverLetter": application.coverLetter if application else None,
 
-        "jobId": interview.jobId,  # ✅ Added jobId to response
-        "jobTitle": job_title,
-        "jobDepartment":job.department,
-        "jobDescription":job.description,
-        "jobType":job.employmentType,
-        "jobResponsibility":job.responsibilities,
-        "jobSkills":job.skills,
-        "jobEducation":job.education,
-        "jobCertificates":job.certifications,
-        "jobPublished":job.publishedAt,
-        "interviewType": interview.type,
-        "status": interview.status,
-        "scheduledAt": interview.scheduledAt,
-        "duration": interview.duration,
-        "timezone": interview.timezone,
-        "interviewers": interviewers,
-        "meetingLink": interview.meetingLink,
-        "location": interview.location,
-        "notes": interview.notes,
-        "feedback": interview.feedback,
-        "invitationSent": interview.invitationSent,
-        "joinToken": interview.joinToken,
-        "tokenExpiry": interview.tokenExpiry,
-        "createdAt": interview.createdAt,
-        "updatedAt": interview.updatedAt
+            "jobId": interview.jobId,
+            "jobTitle": job_title,
+            "jobDepartment": job.department if job else None,
+            "jobDescription": job.description if job else None,
+            "jobType": job.employmentType if job else None,
+            "jobResponsibility": job.responsibilities if job else None,
+            "jobSkills": job.skills if job else None,
+            "jobEducation": job.education if job else None,
+            "jobCertificates": job.certifications if job else None,
+            "jobPublished": job.publishedAt if job else None,
+
+            "interviewType": interview.type,
+            "status": interview.status,
+            "scheduledAt": interview.scheduledAt,
+            "duration": interview.duration,
+            "timezone": interview.timezone,
+            "interviewers": interviewers,
+            "meetingLink": interview.meetingLink,
+            "location": interview.location,
+            "notes": interview.notes,
+            "feedback": interview.feedback,
+            "invitationSent": interview.invitationSent,
+            "joinToken": interview.joinToken,
+            "tokenExpiry": interview.tokenExpiry,
+            "createdAt": interview.createdAt,
+            "updatedAt": interview.updatedAt
         })
     
     return [InterviewResponse(**result) for result in results]
+
 
 @router.get("/{interview_id}", response_model=InterviewResponse)
 async def get_interview(
     interview_id: str,
     auth_data: Union[UserResponse, dict] = Depends(get_user_or_interview_auth)
 ):
-    """Get a specific interview by ID"""
+    """Get a specific interview by ID with auth scoping"""
     db = get_db()
-    
-    interview = await db.interview.find_unique(
-        where={"id": interview_id},
+
+    where_clause = {"id": interview_id}
+
+    # 🔒 Restrict based on auth type
+    if isinstance(auth_data, UserResponse):
+        # If it's a logged-in user → restrict to their created interviews
+        where_clause["userId"] = auth_data.id
+    elif isinstance(auth_data, dict):
+        # If it's a token dict → check allowed interviewId
+        allowed_id = auth_data.get("interviewId")
+        if allowed_id and allowed_id != interview_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You are not authorized to access this interview"
+            )
+
+    interview = await db.interview.find_first(  # 👉 use find_first instead of find_unique for where_clause flexibility
+        where=where_clause,
         include={
             "candidate": True,
             "application": {
@@ -351,21 +368,21 @@ async def get_interview(
                     "job": True
                 }
             },
-            "job": True  # ✅ Added direct job include
+            "job": True
         }
     )
-    
+
     if not interview:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Interview not found"
         )
-    
+
     candidate = interview.candidate
     application = interview.application
     job = interview.job or (application.job if application else None)
     job_title = job.title if job else "Unknown Position"
-    
+
     # Parse interviewers JSON if it exists
     interviewers = []
     if interview.interviewers:
@@ -376,34 +393,35 @@ async def get_interview(
                 interviewers = interview.interviewers
         except (json.JSONDecodeError, TypeError):
             interviewers = []
-    
+
     response = {
         "id": interview.id,
         "candidateId": candidate.id,
         "candidateName": candidate.name,
         "candidateEmail": candidate.email,
-        "candidateEducation":candidate.education, 
-        "candidateExperience":candidate.experience,
-        "candidateSkills":candidate.technicalSkills,
-        "candidateResume":candidate.resume,
-        "candidatePortfolio":candidate.portfolio,
-        "candidateLinkedIn":candidate.linkedin,
-        "candidateGitHub":candidate.github,
-        "candidateLocation":candidate.location,
+        "candidateEducation": candidate.education,
+        "candidateExperience": candidate.experience,
+        "candidateSkills": candidate.technicalSkills,
+        "candidateResume": candidate.resume,
+        "candidatePortfolio": candidate.portfolio,
+        "candidateLinkedIn": candidate.linkedin,
+        "candidateGitHub": candidate.github,
+        "candidateLocation": candidate.location,
 
         "applicationId": application.id if application else None,
-        "coverLetter":application.coverLetter,
+        "coverLetter": application.coverLetter if application else None,
 
-        "jobId": interview.jobId,  # ✅ Added jobId to response
+        "jobId": interview.jobId,
         "jobTitle": job_title,
-        "jobDepartment":job.department,
-        "jobDescription":job.description,
-        "jobType":job.employmentType,
-        "jobResponsibility":job.responsibilities,
-        "jobSkills":job.skills,
-        "jobEducation":job.education,
-        "jobCertificates":job.certifications,
-        "jobPublished":job.publishedAt,
+        "jobDepartment": job.department if job else None,
+        "jobDescription": job.description if job else None,
+        "jobType": job.employmentType if job else None,
+        "jobResponsibility": job.responsibilities if job else None,
+        "jobSkills": job.skills if job else None,
+        "jobEducation": job.education if job else None,
+        "jobCertificates": job.certifications if job else None,
+        "jobPublished": job.publishedAt if job else None,
+
         "interviewType": interview.type,
         "status": interview.status,
         "scheduledAt": interview.scheduledAt,
@@ -420,8 +438,9 @@ async def get_interview(
         "createdAt": interview.createdAt,
         "updatedAt": interview.updatedAt
     }
-    
+
     return InterviewResponse(**response)
+
 
 @router.put("/{interview_id}/reschedule", response_model=InterviewResponse)
 async def reschedule_interview(
@@ -745,19 +764,27 @@ async def delete_interview(
     interview_id: str,
     current_user: UserResponse = Depends(get_current_user)
 ):
-    """Delete an interview"""
+    """Delete an interview belonging to the current user"""
     db = get_db()
-    
-    interview = await db.interview.find_unique(where={"id": interview_id})
+
+    # 🔒 Restrict to interviews created by the current user
+    interview = await db.interview.find_first(
+        where={
+            "id": interview_id,
+            "userId": current_user.id
+        }
+    )
+
     if not interview:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Interview not found"
+            detail="Interview not found or not authorized to delete"
         )
-    
+
     await db.interview.delete(where={"id": interview_id})
-    
+
     return {"message": "Interview deleted successfully"}
+
 
 
 @router.post("/interview/{interview_id}/auto-evaluate", response_model=dict)

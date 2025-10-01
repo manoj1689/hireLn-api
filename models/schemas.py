@@ -1134,3 +1134,9 @@ class ParseResumesFromDriveResponse(BaseModel):
     folder_id: str
     resumes: List[CandidateCreate]
     message: str = "Resume parsing initiated."
+
+
+class Tool(BaseModel):
+    name: str
+    description: str
+    inputSchema: Dict[str, Any]  # <-- required

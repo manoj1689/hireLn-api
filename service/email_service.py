@@ -64,6 +64,7 @@ class EmailService:
         interview_id: Optional[str] = None,
         join_token: Optional[str] = None,
         frontend_url: str = "https://hireln.com"
+        # frontend_url: str = "http://localhost:3000"
     ) -> bool:
         """Send interview invitation email with full interview metadata"""
 

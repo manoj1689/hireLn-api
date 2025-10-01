@@ -12,6 +12,8 @@ from models.schemas import (
 from auth.jwt_handler import verify_password, get_password_hash, create_access_token, ACCESS_TOKEN_EXPIRE_MINUTES
 from auth.dependencies import get_current_user
 
+
+
 router = APIRouter()
 
 @router.post("/register/step1", response_model=RegistrationStep1Response)
@@ -336,3 +338,5 @@ async def get_trial_status(current_user: UserResponse = Depends(get_current_user
         "daysRemaining": days_remaining,
         "subscriptionActive": user.subscriptionActive
     }
+
+

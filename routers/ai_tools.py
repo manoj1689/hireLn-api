@@ -14,7 +14,7 @@ import html
 from requests import Session
 
 # New imports for resume parsing
-from ollama import Client
+
 import base64
 import fitz # PyMuPDF
 import os
@@ -26,7 +26,6 @@ from google.oauth2 import service_account
 from fastapi import Depends
 from database import get_db  # async session getter (assumed)
 from prisma import Prisma 
-import pdfplumber
 from io import BytesIO
 from models.schemas import (
     CandidateResponse,
@@ -223,6 +222,8 @@ async def process_resume_file(temp_path: Path, file_name: str, current_user: Use
     except Exception as e:
         logger.warning(f"Failed to process {file_name}: {e}")
         return {"file": file_name, "success": False, "message": str(e)}
+
+
 
 
 @router.post("/generate_interview_questions", response_model=InterviewQuestionsResponse)
@@ -760,7 +761,7 @@ async def get_matched_candidates(
     """Get candidates matched to a specific job"""
     db = get_db()
 
-    job = await db.job.find_unique(where={"id": job_id})
+    job = await db.job.find_unique(where={"id": job_id, "userId": current_user.id})
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 

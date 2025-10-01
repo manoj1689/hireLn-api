@@ -31,6 +31,9 @@ async def create_candidate(
 
     # Convert Pydantic model to dict
     candidate_dict = candidate_data.dict()
+    
+    # Add current user's ID
+    candidate_dict["userId"] = current_user.id
 
     # Fields to be serialized as JSON strings before storing
     json_fields = [
@@ -75,7 +78,7 @@ async def get_candidates(
     """Get all candidates with optional filtering by search and technical skills only"""
     db = get_db()
     
-    where_clause = {}
+    where_clause = {"userId": current_user.id}
 
     # Search by name/email/skills
     if search:

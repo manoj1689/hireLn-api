@@ -293,11 +293,11 @@ async def get_jobs(
     search: Optional[str] = None,
     current_user: UserResponse = Depends(get_current_user)
 ):
-    """Get all jobs with optional filtering"""
+    """Get all jobs for the current user with optional filtering"""
     db = get_db()
     
-    where_clause = {}
-    
+    where_clause = {"userId": current_user.id} # ✅ restrict to current user's jobs
+
     if status:
         where_clause["status"] = status
     
@@ -313,30 +313,33 @@ async def get_jobs(
     jobs = await db.job.find_many(
         where=where_clause,
         skip=skip,
-        take=limit
+        take=limit,
+       
     )
     
-    # Sort jobs by createdAt descending manually in Python
-    jobs_sorted = sorted(jobs, key=lambda job: job.createdAt, reverse=True)
-    
-    return [JobResponse(**job.dict()) for job in jobs_sorted]
+    return [JobResponse(**job.dict()) for job in jobs]
+
 
 @router.get("/{job_id}", response_model=JobResponse)
 async def get_job(
     job_id: str,
     current_user: UserResponse = Depends(get_current_user)
 ):
-    """Get a specific job by ID"""
+    """Get a specific job by ID (only if owned by current user)"""
     db = get_db()
     
-    job = await db.job.find_unique(where={"id": job_id})
+    job = await db.job.find_unique(
+        where={"id": job_id, "userId": current_user.id}  # ✅ ownership check
+    )
+    
     if not job:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Job not found"
+            detail="Job not found or not authorized"
         )
     
     return JobResponse(**job.dict())
+
 
 @router.put("/{job_id}", response_model=JobResponse)
 async def update_job(
