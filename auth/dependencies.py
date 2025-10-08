@@ -172,7 +172,7 @@ async def get_user_or_interview_auth(
     1. Authorization: Bearer <jwt_token> header
     2. X-Interview-Token: <interview_token> header
     """
-    
+    print("interview_Token",interview_token)
     # Priority 1: Interview token auth
     if interview_token:
         try:
@@ -214,3 +214,4 @@ async def get_interview_auth_only(
     except HTTPException as e:
         logger.error(f"❌ Interview token validation failed: {e.detail}")
         raise e
+

@@ -439,7 +439,7 @@ model Application {
   jobId        String
   candidateId  String
   coverLetter  String?
-  status       ApplicationStatus @default(APPLIED)
+  status       ApplicationStatus @default(INVITED)
   matchScore   Int?
   notes        String?
 
@@ -667,6 +667,7 @@ enum JobStatus {
 }
 
 enum ApplicationStatus {
+  INVITED
   APPLIED
   SCREENING
   INTERVIEW

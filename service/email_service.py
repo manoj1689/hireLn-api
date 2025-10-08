@@ -50,7 +50,49 @@ class EmailService:
         except Exception as e:
             logger.error(f"Failed to send email: {e}")
             return False
+    
+    
+    def send_interview_accept(
+        self,
+        candidate_email: str,
+        candidate_name: str,
+        application_id: str,
+        job_id:str,
+        application_title: str,
+        join_token:str,
+        frontend_url: str = "https://hireln.com" 
+        # frontend_url: str = "http://localhost:3000"  
+    ) -> bool:
+        """
+        Send an ACCEPT/REJECT invitation email with a link.
+        """
+        subject = f"Invitation to Interview for {application_title}"
+        invitation_link = f"{frontend_url}/ai-interview-accept?application_id={application_id}&job_id={job_id}&token={join_token}"
 
+        body = f"""
+        Dear {candidate_name},
+
+        Your application for {application_title} has been shortlisted. 
+        Please click the link below to confirm your attendance:
+
+        {invitation_link}
+
+        Best regards,
+        Hiring Team
+        """
+        
+        html_body = f"""
+        <p>Dear {candidate_name},</p>
+        <p>Your application for <strong>{application_title}</strong> has been shortlisted.</p>
+        <p>Please click the link below to confirm your attendance:</p>
+        <p><a href="{invitation_link}" target="_blank">Accept or Reject Invitation</a></p>
+        <p>Best regards,<br>Hiring Team</p>
+        """
+
+        return self.send_email(candidate_email, subject, body, html_body)
+
+
+    
     def send_interview_invitation(self, 
         candidate_email: str, 
         candidate_name: str,

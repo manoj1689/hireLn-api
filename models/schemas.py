@@ -31,6 +31,7 @@ class SalaryPeriod(str, Enum):
     hourly = "hourly"
 
 class ApplicationStatus(str, Enum):
+    INVITED ="INVITED"
     APPLIED = "APPLIED"
     SCREENING = "SCREENING"
     INTERVIEW = "INTERVIEW"
@@ -439,7 +440,7 @@ class PreviousJob(BaseModel):
 
 class CandidateBase(BaseModel):
     name: str
-    email: EmailStr
+    email: str
     phone: Optional[str] = None
     address: List[str] = []
     location: Optional[str] = None

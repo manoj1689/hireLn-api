@@ -1,15 +1,17 @@
 import json
 from fastapi import APIRouter, HTTPException, status as http_status, Depends, Query
-from typing import List, Optional
+from typing import List, Optional, Union
 from service.activity_service import ActivityHelpers
 from database import get_db
 from models.schemas import (
     CandidateCreate, CandidateResponse, ApplicationCreate, 
     ApplicationUpdate, ApplicationResponse, UserResponse, ApplicationStatus
 )
-from auth.dependencies import get_current_user
+from auth.dependencies import get_current_user, get_user_or_interview_auth
 from models.schemas import InterviewStatus
 from fastapi.encoders import jsonable_encoder
+
+from utils.token_utils import generate_interview_token
 
 router = APIRouter()
 
@@ -251,16 +253,15 @@ async def delete_candidate(
        candidate_name=existing_candidate.name
    )
 
-
 @router.post("/applications", response_model=ApplicationResponse)
 async def create_application(
     application_data: ApplicationCreate,
     current_user: UserResponse = Depends(get_current_user)
 ):
-    """Create a new job application"""
+    """Create a new job application with initial status = INVITED"""
     db = get_db()
     
-    # Check if application already exists
+    # Check if already exists
     existing_application = await db.application.find_unique(
         where={
             "jobId_candidateId": {
@@ -275,24 +276,104 @@ async def create_application(
             detail="Application already exists for this job and candidate"
         )
     
-    # Create application data with current user's ID
+    # Create with INVITED status
     app_data = application_data.dict()
-    app_data["userId"] = current_user.id  # Use the current authenticated user's ID
-    
+    app_data["userId"] = current_user.id
     application = await db.application.create(data=app_data)
-    
-     # Fetch job and candidate details for logging
-    job = await db.job.find_unique(where={"id": application.jobId})
-    candidate = await db.candidate.find_unique(where={"id": application.candidateId})
 
-    if job and candidate:
-       await ActivityHelpers.log_application_received(
-           user_id=current_user.id,
-           application_id=application.id,
-           candidate_name=candidate.name,
-           job_title=job.title
-       )
+    # Fetch job & candidate
+    details = await db.job.find_unique(where={"id": application.jobId})
+    candidate = await db.candidate.find_unique(where={"id": application.candidateId})
+    join_token = generate_interview_token()
+    
+    if candidate and details:
+        # Send invitation email
+        from service.email_service import EmailService
+        import asyncio
+        email_service = EmailService()
+
+        loop = asyncio.get_event_loop()
+        email_sent = await loop.run_in_executor(
+            None,
+            email_service.send_interview_accept,
+            candidate.email,
+            candidate.name,
+            application.id,
+            details.id,
+            details.title,
+            join_token
+        )
+
+        if email_sent:
+            print(f"Invitation sent to {candidate.email} for {details.title}", flush=True)
+        else:
+            print(f"Failed to send invitation to {candidate.email}", flush=True)
+
+        # Log activity
+        await ActivityHelpers.log_application_received(
+            user_id=current_user.id,
+            application_id=application.id,
+            candidate_name=candidate.name,
+            job_title=details.title
+        )
+
     return ApplicationResponse(**application.dict())
+
+@router.post("/applications/{application_id}/accept", response_model=ApplicationResponse)
+
+async def accept_application(application_id: str):
+    """Update application status to APPLIED without authentication"""
+    db = get_db()
+
+    # 🔎 Find application
+    application = await db.application.find_unique(where={"id": application_id})
+    if not application:
+        raise HTTPException(status_code=404, detail="Application not found")
+
+    # ✅ Update status → APPLIED
+    application = await db.application.update(
+        where={"id": application_id},
+        data={"status": "APPLIED"}
+    )
+
+    return ApplicationResponse(**application.dict())
+
+
+
+# @router.post("/applications/{application_id}/accept", response_model=ApplicationResponse)
+# async def accept_application(
+#     application_id: str,
+#     current_user: UserResponse = Depends(get_current_user)
+# ):
+#     """Update application status to APPLIED after candidate accepts"""
+#     db = get_db()
+
+#     # Find application
+#     application = await db.application.find_unique(where={"id": application_id})
+#     if not application:
+#         raise HTTPException(status_code=404, detail="Application not found")
+
+#     # Update status → APPLIED
+#     application = await db.application.update(
+#         where={"id": application_id},
+#         data={"status": "APPLIED"}
+#     )
+
+#     # Log activity
+#     job = await db.job.find_unique(where={"id": application.jobId})
+#     candidate = await db.candidate.find_unique(where={"id": application.candidateId})
+
+#     if job and candidate:
+#         await ActivityHelpers.log_application_status_changed(
+#             user_id=current_user.id,
+#             application_id=application.id,
+#             candidate_name=candidate.name,
+#             job_title=job.title,
+#             new_status="APPLIED"
+#         )
+
+#     return ApplicationResponse(**application.dict())
+
 
 @router.get("/applications/list", response_model=List[ApplicationResponse])
 async def get_applications(

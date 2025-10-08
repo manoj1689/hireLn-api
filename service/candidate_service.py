@@ -21,7 +21,14 @@ async def create_candidate_from_parsed_data(
             if key in candidate_dict and candidate_dict[key] is not None:
                 candidate_dict[key] = json.dumps(candidate_dict[key])
 
-        candidate = await db.candidate.create(data=candidate_dict)
+           # ✅ Include the authenticated user's ID
+        candidate = await db.candidate.create(
+            data={
+                **candidate_dict,
+                "userId": current_user.id
+            }
+        )
+
 
         await ActivityHelpers.log_candidate_added(
             user_id=current_user.id,
