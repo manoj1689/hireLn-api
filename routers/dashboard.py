@@ -185,7 +185,7 @@ async def get_recent_activities(current_user: UserResponse = Depends(get_current
     db = get_db()
     
     activities = await db.activity.find_many(
-        take=10,
+         take=10,
         # order_by={"createdAt": "desc"}
     )
     

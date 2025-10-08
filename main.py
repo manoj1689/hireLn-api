@@ -23,7 +23,8 @@ app = FastAPI(
     title="HireLN API",
     description="API for HireLN - AI-Powered Hiring Platform",
     version="2.0.0",
-    lifespan=lifespan
+    lifespan=lifespan,
+    redirect_slashes=True
 )
 
 # CORS middleware

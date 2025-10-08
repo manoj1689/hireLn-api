@@ -503,6 +503,7 @@ class ApplicationResponse(ApplicationBase):
     status: ApplicationStatus
     matchScore: Optional[int] = None
     notes: Optional[str] = None
+    userId:str
     appliedAt: datetime
     updatedAt: datetime
 

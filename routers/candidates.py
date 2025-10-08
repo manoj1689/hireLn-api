@@ -340,6 +340,20 @@ async def accept_application(application_id: str):
 
 
 
+@router.get("/applications/{application_id}", response_model=ApplicationResponse)
+async def get_application(application_id: str):
+    """Return application data by ID"""
+    db = get_db()
+
+    # 🔎 Find application
+    application = await db.application.find_unique(where={"id": application_id})
+    if not application:
+        raise HTTPException(status_code=404, detail="Application not found")
+
+    # 📝 Return the application data
+    return ApplicationResponse(**application.dict())
+
+
 # @router.post("/applications/{application_id}/accept", response_model=ApplicationResponse)
 # async def accept_application(
 #     application_id: str,
@@ -375,7 +389,8 @@ async def accept_application(application_id: str):
 #     return ApplicationResponse(**application.dict())
 
 
-@router.get("/applications/list", response_model=List[ApplicationResponse])
+
+@router.get("/applications/list/", response_model=List[ApplicationResponse])
 async def get_applications(
     job_id: Optional[str] = Query(None, description="Filter by job ID"),
     candidate_id: Optional[str] = Query(None, description="Filter by candidate ID"),
@@ -384,41 +399,12 @@ async def get_applications(
     limit: int = Query(10, ge=1, le=100, description="Number of records to return"),
     current_user: UserResponse = Depends(get_current_user)
 ):
-    """Get applications with optional filtering"""
+    """Get applications for the authenticated user with optional filters"""
     db = get_db()
 
-    # Debug: Print current_user ID
-    # print(f"Current user ID: {current_user.id}")
+    # Build filters, always include current user's applications
+    where_clause = {"userId": current_user.id}
 
-    # Validate candidate exists if candidate_id is provided
-    if candidate_id:
-        # print(f"Checking candidate with ID: {candidate_id}")
-        candidate = await db.candidate.find_unique(where={"id": candidate_id})
-
-        # Debug: Check if candidate was found
-        # if candidate:
-        #     print(f"Candidate found: {candidate}")
-        # else:
-        #     print(f"Candidate not found with ID: {candidate_id}")  
-
-        if not candidate:
-            raise HTTPException(
-                status_code=http_status.HTTP_404_NOT_FOUND,
-                detail="Candidate not found"
-            )
-    
-    # Validate job exists if job_id is provided
-    if job_id:
-        # print(f"Checking job with ID: {job_id}")
-        job = await db.job.find_unique(where={"id": job_id})
-        if not job:
-            raise HTTPException(
-                status_code=http_status.HTTP_404_NOT_FOUND,
-                detail="Job not found"
-            )
-
-    # Build where clause for application filtering, including the authenticated user's userId
-    where_clause = {"userId": current_user.id}  # Filter applications by the authenticated user
     if job_id:
         where_clause["jobId"] = job_id
     if candidate_id:
@@ -426,11 +412,7 @@ async def get_applications(
     if status:
         where_clause["status"] = status
 
-    # Debug: Print where_clause to see the final filter
-    # print(f"Where clause for fetching applications: {where_clause}")
-
     try:
-        # Fetch applications based on where_clause
         applications = await db.application.find_many(
             where=where_clause,
             skip=skip,
@@ -441,32 +423,26 @@ async def get_applications(
             }
         )
 
-        # Debug: Print fetched applications
-        # print(f"Fetched applications: {applications}")
-
-        # Convert to response format
-        result = []
-        for app in applications:
-            app_dict = {
-                "id": app.id,
-                "jobId": app.jobId,
-                "candidateId": app.candidateId,
-                "coverLetter": app.coverLetter,
-                "status": app.status,
-                "matchScore": app.matchScore,
-                "notes": app.notes,
-                "appliedAt": app.appliedAt,
-                "updatedAt": app.updatedAt
-            }
-            result.append(ApplicationResponse(**app_dict))
-
-        return result
+        return [
+            ApplicationResponse(
+                id=app.id,
+                jobId=app.jobId,
+                candidateId=app.candidateId,
+                coverLetter=app.coverLetter,
+                status=app.status,
+                matchScore=app.matchScore,
+                userId=app.userId,
+                notes=app.notes,
+                appliedAt=app.appliedAt,
+                updatedAt=app.updatedAt
+            )
+            for app in applications
+        ]
 
     except Exception as e:
-        print(f"Error while fetching applications: {str(e)}")  # Debugging the error
         raise HTTPException(
             status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"An error occurred while fetching applications: {str(e)}"
+            detail=f"Error fetching applications: {str(e)}"
         )
 
 @router.put("/applications/{application_id}", response_model=ApplicationResponse)
